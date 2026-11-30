@@ -1,0 +1,7 @@
+Add Kubernetes ServiceAccount federation through the shared Yandex authentication path while preserving authorized-key and instance ServiceAccount modes. The API uses auth.jwt with yandexCloudServiceAccountID and serviceAccountRef.
+
+Token and connection caches are scoped to identity and trust configuration. Kubernetes token access is rechecked before reusing IAM credentials. Reference-counted connections survive cache eviction while clients are active; expired IAM tokens are rejected after endpoint discovery.
+
+WLIF endpoints and TLS trust are controller-managed to prevent Stores from redirecting credentials. HTTPS SNI overrides preserve the endpoint Host and proxy behavior. The upstream port uses CloneDefaultHTTPTransport and Go 1.27 literal syntax.
+
+Validation before commit: make reviewable and make test passed, including the race detector and expiry-during-discovery regression. Live Lockbox validation covered the earlier v2.6.0 build only; the upstream revision and Certificate Manager have no live validation. Run make check-diff after committing.
