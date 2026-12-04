@@ -1,0 +1,5 @@
+Separate controller configuration from HTTP transport configuration. newTokenExchangeClient has no injectable argument; configureTokenExchangeTransport accepts an owned *http.Transport, which callers clone before passing it.
+
+Preserve the default transport when no server-name override is configured. Keep independent proxy/IAM TLS verification, HTTP Host and NO_PROXY behavior, timeout and redirect policy. API discovery endpoint and CA settings are unchanged.
+
+Tests use the production HTTP client policy while injecting a prepared transport at the configuration helper. A real TLS ClientHello verifies the environment-to-SNI constructor path without replacing http.DefaultTransport. make test passed on both the v2.6.0 working source and the upstream branch.
