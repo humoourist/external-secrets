@@ -1,0 +1,5 @@
+Use the existing provider apiEndpoint and caProvider fields for workload identity, matching authorized-key and instance service-account authentication. Remove the controller-only WLIF API endpoint/CA environment variables and their restriction of Store settings. Store authors now choose the gRPC discovery destination and trust roots, consistently with the other authentication methods.
+
+Keep YANDEX_TOKEN_EXCHANGE_ENDPOINT and YANDEX_TOKEN_EXCHANGE_SERVER_NAME: they configure the separate HTTPS token exchange connection. caProvider still applies only to gRPC discovery and data requests. Move the unchanged default API endpoint constant next to its cache-key normalization use.
+
+Tests read both Lockbox and Certificate Manager through TLS/gRPC using CA Secrets referenced by the Store, including a ClusterSecretStore with a CA in an explicit namespace distinct from the consumer namespace. Invalid/missing CA configurations fail before TokenRequest. Full make test passed on the v2.6.0 source and the upstream branch.
