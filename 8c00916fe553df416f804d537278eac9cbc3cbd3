@@ -1,0 +1,3 @@
+Remove the duplicated public API default from connection-cache key construction. Use the Store endpoint verbatim, including an empty value, while retaining the CA digest in the key. An omitted endpoint and an explicitly configured endpoint now use separate cache entries; endpoint resolution and the actual connection destination remain the SDK responsibility.
+
+Update the existing legacy token/connection cache test by removing the empty-to-public-default equivalence step. It continues to verify reuse for unchanged settings and separation after endpoint, CA reference, and CA content changes.
