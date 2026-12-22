@@ -1,4 +1,4 @@
-name: Build Yandex WLIF image
+name: Build Yandex WLIF image and chart
 
 on:
   push:
@@ -45,20 +45,58 @@ jobs:
           DOCKER_BUILD_ARGS: --platform linux/amd64 --build-arg TARGETOS=linux --build-arg TARGETARCH=amd64 --load
         run: make docker.build ARCH=amd64
 
+      - uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
+        with:
+          version: v3.17.3
+
+      # Upstream chart with CRDs regenerated from this tree and image defaults
+      # pointing at the image built above. Templates are not changed.
+      - name: Package chart
+        run: |
+          chart=deploy/charts/external-secrets
+          make helm.generate
+          sed -i "s#^\( *repository:\) ghcr.io/external-secrets/external-secrets\$#\1 ${IMAGE_NAME}#" "$chart/values.yaml"
+          test "$(yq '[.image.repository, .webhook.image.repository, .certController.image.repository] | map(select(. == strenv(IMAGE_NAME))) | length' "$chart/values.yaml")" = 3
+          helm package "$chart" --dependency-update --destination bin/chart \
+            --version "${IMAGE_TAG#v}" --app-version "$IMAGE_TAG"
+          echo "CHART_TGZ=bin/chart/external-secrets-${IMAGE_TAG#v}.tgz" >> "$GITHUB_ENV"
+
       - uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The first push to a new GHCR package can be denied, so pushes retry.
       - name: Push image
         run: |
-          make docker.push
+          for i in 1 2 3; do
+            make docker.push && break
+            [ "$i" = 3 ] && exit 1; sleep 20
+          done
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_NAME:$IMAGE_TAG")
           echo "Image: \`$IMAGE_NAME:$IMAGE_TAG\`" >> "$GITHUB_STEP_SUMMARY"
           echo "Digest: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push chart
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for i in 1 2 3; do
+            out=$(helm push "$CHART_TGZ" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts" 2>&1) && break
+            echo "$out"; [ "$i" = 3 ] && exit 1; sleep 20
+          done
+          echo "$out"
+          echo "Chart: \`oci://ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/external-secrets\` version \`${IMAGE_TAG#v}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Chart digest: \`$(echo "$out" | grep -o 'sha256:[a-f0-9]*' | head -1)\`" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crds-${{ env.IMAGE_TAG }}
           path: deploy/crds/bundle.yaml
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chart-${{ env.IMAGE_TAG }}
+          path: ${{ env.CHART_TGZ }}
